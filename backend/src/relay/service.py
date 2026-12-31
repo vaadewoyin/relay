@@ -248,11 +248,23 @@ class RelayService:
             remember_findings(tx, (stale,))
         raise Conflict("stale_version", "Action changed. Refresh and retry.")
 
-    def findings(self) -> list[IntegrityFinding]:
+    def findings(self, shift_id: UUID | None = None) -> list[IntegrityFinding]:
         with self.store.transaction() as tx:
-            return sorted(
-                tx.all(IntegrityFinding), key=lambda item: (item.created_at, item.id)
-            )
+            items = tx.all(IntegrityFinding)
+            if shift_id is not None:
+                require(tx, Shift, shift_id)
+                report_ids = {
+                    report.id
+                    for report in tx.all(OperationalReport)
+                    if report.shift_id == shift_id
+                }
+                # Retain comparisons that cite at least one report from this shift.
+                items = [
+                    item
+                    for item in items
+                    if any(ref.report_id in report_ids for ref in item.evidence)
+                ]
+            return sorted(items, key=lambda item: (item.created_at, item.id))
 
     def finding(self, finding_id: UUID) -> IntegrityFinding:
         return self.get(IntegrityFinding, finding_id)

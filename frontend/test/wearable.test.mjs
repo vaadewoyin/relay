@@ -361,3 +361,10 @@ test('long evidence context stays readable in paginated finding notes', async ()
   assert.match(frame(), /final pressure log/)
   assert.match(frame(), /maintenance\s+lead/)
 })
+
+test('the incoming operator sees the outgoing shift queue', async () => {
+  const shifts = []
+  const { app } = harness({ findings: async shift => { shifts.push(shift); return [] } })
+  await app.start()
+  assert.deepEqual(shifts, [context.outgoingShiftId])
+})

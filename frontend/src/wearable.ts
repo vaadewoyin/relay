@@ -235,9 +235,11 @@ export class Wearable {
   }
 
   private async refresh(back?: Screen) {
+    const context = this.context
+    if (!context) return
     await this.request(async () => {
       await this.api.health()
-      this.findings = orderFindings(await this.api.findings())
+      this.findings = orderFindings(await this.api.findings(context.outgoingShiftId))
       this.findingsLoaded = true
       await this.show(brief())
     }, 'Connecting to Relay...', back)

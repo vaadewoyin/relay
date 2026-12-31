@@ -305,8 +305,11 @@ def create_app(
         return service.get(ActionItem, action_id)
 
     @app.get("/findings")
-    def findings(service: Service) -> list[IntegrityFinding]:
-        return service.findings()
+    def findings(
+        service: Service, shift_id: UUID | None = None
+    ) -> list[IntegrityFinding]:
+        """Filter by the shift that supplied the evidence for a finding."""
+        return service.findings(shift_id)
 
     @app.post("/ai/analyses")
     async def analyze(command: AnalyzeShift, request: Request) -> Execution:

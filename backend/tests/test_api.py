@@ -383,3 +383,12 @@ def test_remote_browser_origins_cannot_mutate_loopback_api(client: TestClient):
         "/reports", json=body, headers={"Origin": "http://127.0.0.1:5173"}
     )
     assert local.status_code == 201
+
+
+def test_queue_filters_by_source_shift(client):
+    ingest(client)
+    all_items = check(client.get("/findings"), 200)
+    assert all_items
+    assert check(client.get(f"/findings?shift_id={DAY.id}"), 200) == all_items
+    assert check(client.get(f"/findings?shift_id={EVENING.id}"), 200) == []
+    check(client.get(f"/findings?shift_id={uuid4()}"), 404)

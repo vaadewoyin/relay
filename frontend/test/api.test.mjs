@@ -12,10 +12,12 @@ test('API client handles health, queue and source routes', async () => {
   })
   assert.deepEqual(await api.health(), { status: 'ok' })
   assert.deepEqual(await api.findings(), [])
+  assert.deepEqual(await api.findings('day&night'), [])
   await assert.rejects(api.report('a/b'), { code: 'invalid_response' })
   assert.deepEqual(calls, [
     ['/relay-api/health', 'GET'],
     ['/relay-api/findings', 'GET'],
+    ['/relay-api/findings?shift_id=day%26night', 'GET'],
     ['/relay-api/reports/a%2Fb', 'GET'],
   ])
 })

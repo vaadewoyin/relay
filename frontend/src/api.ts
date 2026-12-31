@@ -150,7 +150,10 @@ export class RelayApi {
   }
 
   health() { return this.request('/health', health) }
-  findings() { return this.request('/findings', list(finding)) }
+  findings(shiftId?: string) {
+    const query = shiftId === undefined ? '' : `?shift_id=${encodeURIComponent(shiftId)}`
+    return this.request(`/findings${query}`, list(finding))
+  }
   finding(id: string) { return this.request(`/findings/${encodeURIComponent(id)}`, finding) }
   report(id: string) { return this.request(`/reports/${encodeURIComponent(id)}`, reportDetails) }
   review(id: string, command: ReviewCommand) {
