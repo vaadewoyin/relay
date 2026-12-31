@@ -3,13 +3,15 @@
 import argparse
 import asyncio
 import json
+from collections import Counter
 from datetime import timedelta
 from itertools import chain, zip_longest
 from pathlib import Path
 from statistics import mean, median
+from typing import Self
 from uuid import uuid4
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from relay.demo import DAY, OUTGOING, PUMP, at, demo_id
 from relay.domain import OperationalReport, SemanticKind
@@ -73,6 +75,28 @@ class Suite(BaseModel):
     positive: tuple[Case, ...]
     negative: tuple[Case, ...]
     validation: tuple[ValidationCase, ...]
+
+    @model_validator(mode="after")
+    def validate_labels(self) -> Self:
+        cases = (*self.positive, *self.negative, *self.validation)
+        if len({case.id for case in cases}) != len(cases):
+            raise ValueError("Duplicate case ID")
+        if any(case.expected for case in self.negative):
+            raise ValueError("Negative cases cannot have expected findings")
+        for case in self.positive:
+            if not case.expected:
+                raise ValueError(f"Missing expected finding in {case.id}")
+            for finding in case.expected:
+                if not finding.evidence:
+                    raise ValueError(f"Missing evidence in {case.id}")
+                for ref in finding.evidence:
+                    if (
+                        not 0 <= ref.report < len(case.reports)
+                        or not ref.anchor.strip()
+                        or ref.anchor not in case.reports[ref.report]
+                    ):
+                        raise ValueError(f"Invalid evidence anchor in {case.id}")
+        return self
 
 
 def rating(numerator: int, denominator: int) -> float | None:
@@ -169,6 +193,14 @@ def aggregate(rows: list[dict]) -> dict:
     return {
         "attempted": len(rows),
         "evaluated": len(successes),
+        "completion_rate": rating(len(successes), len(rows)),
+        "failure_counts": dict(
+            Counter(
+                str(row["execution"]["failure"])
+                for row in rows
+                if row["execution"]["failure"] is not None
+            )
+        ),
         "semantic_only_on_successful_cases": True,
         "true_positives": true_positives,
         "validated_findings": observed,
@@ -257,9 +289,11 @@ def main() -> None:
             "Limit must be positive, and pause and offset must be non-negative."
         )
     suite = Suite.model_validate_json(args.dataset.read_text())
+    checks = [validation_result(case) for case in suite.validation]
+    passed = all(row["passed"] for row in checks)
     rows = (
         asyncio.run(live_cases(suite, args.limit, args.pause, args.offset))
-        if args.live
+        if args.live and passed
         else []
     )
     report = {
@@ -271,14 +305,15 @@ def main() -> None:
         + len(suite.validation),
         "metrics": aggregate(rows),
         "cases": rows,
-        "deterministic_validation": [
-            validation_result(case) for case in suite.validation
-        ],
+        "deterministic_validation": checks,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report["metrics"], indent=2))
-    if not all(row["passed"] for row in report["deterministic_validation"]):
+    print(
+        f"Deterministic checks passed: {sum(row['passed'] for row in checks)}/{len(checks)}"
+    )
+    if not passed:
         raise SystemExit(1)
 
 

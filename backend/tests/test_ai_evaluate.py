@@ -66,3 +66,46 @@ def test_evaluation_reports_misses_and_keeps_infrastructure_failures_out_of_sema
     assert result["precision"] is None and result["recall"] == 0
     assert result["false_positive_rate"] is None
     assert result["estimated_standard_usd"] == 0.0002
+    assert result["completion_rate"] == 0.5
+    assert result["failure_counts"] == {"unavailable": 1}
+
+
+def test_frozen_splits_have_distinct_cases_and_grounded_labels():
+    root = Path(__file__).resolve().parents[1] / "evals"
+    cases = []
+    for name in ("facilities-v1", "facilities-challenge-v1", "facilities-holdout-v1"):
+        split = Suite.model_validate_json((root / f"{name}.json").read_text())
+        cases.extend((*split.positive, *split.negative))
+    assert len(cases) == len({case.id for case in cases}) == 40
+    assert len({tuple(sorted(case.reports)) for case in cases}) == 40
+    assert sum(len(case.expected) for case in cases) == 19
+
+
+def test_invalid_gold_anchor_cannot_pass_by_negative_index():
+    import pytest
+    from pydantic import ValidationError
+
+    data = suite().model_dump()
+    case = data["positive"][0]
+    case["expected"][0]["evidence"][0].update(report=-1, anchor=case["reports"][-1])
+    with pytest.raises(ValidationError, match="Invalid evidence anchor"):
+        Suite.model_validate(data)
+
+
+def test_failed_citation_check_stops_live_run(monkeypatch, tmp_path):
+    import json
+
+    import pytest
+
+    from relay.intelligence import evaluate
+
+    output = tmp_path / "result.json"
+    monkeypatch.setattr("sys.argv", ["evaluate", "--live", "--output", str(output)])
+    monkeypatch.setattr(evaluate, "validation_result", lambda case: {"passed": False})
+    monkeypatch.setattr(
+        evaluate, "live_cases", lambda *args: pytest.fail("provider called")
+    )
+    with pytest.raises(SystemExit) as error:
+        evaluate.main()
+    assert error.value.code == 1
+    assert json.loads(output.read_text())["cases"] == []
