@@ -249,6 +249,10 @@ def test_unchanged_notion_batch_reuses_successful_execution(store):
     assert repeated.usage.input_tokens is None
     assert len(provider.calls) == 2
 
+    advance_action(store)
+    changed = run(store, FakeProvider(scenario(store)))
+    assert changed.reused_from is None and changed.finding_ids
+
     revised_provider = FakeProvider(
         (
             Extraction(facts=(), actions=(), observations=(), ambiguities=()),
@@ -258,3 +262,39 @@ def test_unchanged_notion_batch_reuses_successful_execution(store):
     revised = run(store, revised_provider, budget=AnalysisBudget(seconds=20))
     assert revised.reused_from is None
     assert len(revised_provider.calls) == 2
+
+
+def advance_action(store):
+    from relay.service import ActionUpdate
+
+    with store.transaction() as tx:
+        action = next(a for a in tx.all(ActionItem) if a.owner_id == OUTGOING.id)
+    RelayService(store, clock=lambda: at(15)).update_action(
+        action.id,
+        ActionUpdate(
+            actor_id=OUTGOING.id,
+            expected_version=action.version,
+            operation_id=uuid4(),
+            status="in_progress",
+        ),
+    )
+
+
+def test_changed_work_during_inference_discards_proposals_and_preserves_replay(store):
+    class ChangingProvider(FakeProvider):
+        async def generate(self, **request):
+            response = await super().generate(**request)
+            if len(self.calls) == 2:
+                advance_action(store)
+            return response
+
+    provider = ChangingProvider(scenario(store))
+    before = RelayService(store).findings()
+    result = run(store, provider)
+    assert result.failure == FailureCategory.STALE_INPUT
+    assert result.failure_stage == "commit"
+    assert result.proposal_count == 1 and not result.finding_ids
+    assert RelayService(store).findings() == before
+    assert run(store, provider, result.id) == result
+    assert len(provider.calls) == 2
+    assert run(store, FakeProvider(scenario(store))).finding_ids

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -16,11 +17,11 @@ from relay.domain import (
     Shift,
 )
 from relay.intelligence.analysis import Analyzer
-from relay.intelligence.contracts import Execution, ReviewAction, Usage
+from relay.intelligence.contracts import Execution, FailureCategory, ReviewAction, Usage
 from relay.intelligence.cost import estimate_cost
 from relay.intelligence.prompts import EXTRACTION, PROPOSALS, Sources
 from relay.intelligence.validation import GroundedProposal
-from relay.service import Store, require
+from relay.service import Session, Store, require
 
 logger = logging.getLogger("relay.intelligence")
 
@@ -48,6 +49,19 @@ class Intelligence:
         self.allow_operational_data = allow_operational_data
         self.lock = asyncio.Lock()
 
+    def _sources(self, tx: Session, shift_id: UUID) -> Sources:
+        reports = tuple(
+            report
+            for report in tx.all(OperationalReport)
+            if report.shift_id == shift_id
+            and (report.synthetic or self.allow_operational_data)
+        )
+        ids = {report.id for report in reports}
+        actions = tuple(
+            action for action in tx.all(ActionItem) if action.report_id in ids
+        )
+        return Sources(reports, actions)
+
     async def run(
         self, shift_id: UUID, execution_id: UUID, request_id: str
     ) -> Execution:
@@ -62,26 +76,19 @@ class Intelligence:
                         )
                     return previous
                 require(tx, Shift, shift_id)
-                reports = tuple(
-                    report
-                    for report in tx.all(OperationalReport)
-                    if report.shift_id == shift_id
-                    and (report.synthetic or self.allow_operational_data)
-                )
-                ids = {report.id for report in reports}
-                actions = tuple(
-                    action for action in tx.all(ActionItem) if action.report_id in ids
-                )
-            sources = Sources(reports, actions)
+                sources = self._sources(tx, shift_id)
             fingerprint = None
             if any(
                 report.source_ref.startswith("notion:") and report.source_url
-                for report in reports
+                for report in sources.reports
             ):
                 fingerprint = sha256(
                     json.dumps(
                         {
                             "sources": sources.payload(),
+                            "action_versions": [
+                                (str(a.id), a.version) for a in sources.actions
+                            ],
                             "budget": self.analyzer.budget.model_dump(mode="json"),
                             "provider_attempts": getattr(
                                 self.analyzer.provider, "attempts", None
@@ -106,7 +113,7 @@ class Intelligence:
                         ),
                         None,
                     )
-                    if cached is not None:
+                    if cached is not None and self._sources(tx, shift_id) == sources:
                         if previous := tx.get(Execution, execution_id):
                             if previous.shift_id != shift_id:
                                 raise Conflict(
@@ -152,6 +159,23 @@ class Intelligence:
                             "operation_id_reused", "Analysis ID is already in use."
                         )
                     return previous
+                # The provider call runs outside SQLite. Recheck before writing
+                # findings, retaining the execution and usage for audit and replay.
+                if (
+                    result.execution.failure is None
+                    and self._sources(tx, shift_id) != sources
+                ):
+                    result = replace(
+                        result,
+                        proposals=(),
+                        execution=result.execution.model_copy(
+                            update={
+                                "failure": FailureCategory.STALE_INPUT,
+                                "failure_stage": "commit",
+                                "abstention": None,
+                            }
+                        ),
+                    )
                 existing = {
                     (
                         finding.type,
@@ -189,7 +213,9 @@ class Intelligence:
                         "event": "ai_execution",
                         **execution.model_dump(mode="json", exclude={"abstention"}),
                         "abstained": execution.abstention is not None,
-                        "source_report_ids": [str(report.id) for report in reports],
+                        "source_report_ids": [
+                            str(report.id) for report in sources.reports
+                        ],
                         "estimated_standard_usd": estimate_cost(
                             execution.model, execution.usage
                         ),

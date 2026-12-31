@@ -104,6 +104,7 @@ class ProposalBatch(Contract):
 
 
 class FailureCategory(StrEnum):
+    STALE_INPUT = "stale_input"
     NOT_CONFIGURED = "not_configured"
     UNAUTHORIZED = "unauthorized"
     RATE_LIMITED = "rate_limited"
