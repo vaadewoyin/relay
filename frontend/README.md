@@ -1,7 +1,5 @@
 # Relay
 
-Nothing gets lost between shifts.
-
 Relay is a wearable shift-handover system for facilities and hospitality maintenance teams using Even G2. Follow the [design](DESIGN.md) and [implementation checklist](CHECKLIST.md).
 
 ## Run the synthetic simulator demo
@@ -15,7 +13,7 @@ uv sync --locked
 mkdir -p ../artifacts
 export RELAY_DB_PATH="$(mktemp -d)/relay.sqlite3"
 uv run --locked python -m relay.demo prepare-wearable > ../artifacts/wearable-context.json
-uv run --locked python -m relay.api
+RELAY_OFFLINE=1 uv run --locked python -m relay.api
 ```
 
 The fixture creates the directory and reports while leaving review and acceptance pending. Keep the backend running. From `frontend/` in a second terminal:
@@ -59,11 +57,6 @@ npm run pack
 
 The tests cover the API client, navigation and transfer recovery. The SDK entry test uses a mocked bridge. Packaging produces `out.ehpk` with relative asset URLs. Keep `--sdk-ver` and `app.json` aligned with the SDK version in the lockfile so the packer derives the correct companion app minimum.
 
-## Official development skills
+## SDK reference
 
-[Everything EvenHub](https://github.com/even-realities/everything-evenhub) includes the template, SDK reference, input handling, device features and simulator automation guidance. Install it with Codex CLI and restart Codex to load the skills.
-
-```bash
-codex plugin marketplace add even-realities/everything-evenhub
-codex plugin add everything-evenhub@everything-evenhub
-```
+[Everything EvenHub](https://github.com/even-realities/everything-evenhub) covers the starter, SDK, input handling, device features and simulator automation.

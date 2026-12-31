@@ -26,7 +26,7 @@ cd artifacts/phase7a/release
 sha256sum -c SHA256SUMS
 ```
 
-Use the [README quick start](../../README.md#quick-start) for the simulator. Even Hub Private Testing is the documented install route for an actual package on a paired phone. Follow that documentation after configuring a secure phone-reachable API, the app allowlist, trusted synthetic context, and CORS, and rebuild for that target. [Even Hub Private Testing](https://hub.evenrealities.com/docs/test/private-testing) · [Relay physical networking](../../frontend/README.md#simulator-and-physical-networking)
+Use the [README quick start](../../README.md#try-a-handover) for the simulator. Even Hub Private Testing is the documented install route for an actual package on a paired phone. Follow that documentation after configuring a secure phone-reachable API, the app allowlist, trusted synthetic context, and CORS, and rebuild for that target. [Even Hub Private Testing](https://hub.evenrealities.com/docs/test/private-testing) · [Relay physical networking](../../frontend/README.md#simulator-and-physical-networking)
 
 ## Publish only with owner approval
 

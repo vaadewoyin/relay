@@ -4,6 +4,8 @@ This Python 3.12 service runs a deterministic facilities handover against SQLite
 
 ## Run the synthetic demonstration
 
+For a self-contained HTTP check from `backend/`, run `uv run --locked python -m relay.smoke`. The following manual workflow keeps the database for inspection.
+
 From `backend/`, install dependencies and seed a disposable database.
 
 ```bash
@@ -24,6 +26,11 @@ The runner sends real HTTP requests. It ingests three synthetic reports about a 
 Open [Swagger UI](http://127.0.0.1:8000/docs) or the [OpenAPI schema](http://127.0.0.1:8000/openapi.json). The service uses `RELAY_DB_PATH` for its SQLite file (default `relay.sqlite3`), `RELAY_PORT` for its loopback port (default `8000`), and `RELAY_LOG_LEVEL` for its log level (default `INFO`). Use `--url` with the demo runner if you change the port.
 
 ## Command behavior
+
+- `GET /findings?shift_id=<uuid>` includes findings that cite at least one report from that shift. Omitting the filter returns the full queue. Filtering does not enforce access control.
+- `RELAY_OFFLINE=1` disables live integrations in `python -m relay.api`. The offline demo script sets it automatically.
+- If eligible reports or linked actions change during analysis, a successful model response is discarded with `failure=stale_input` and `failure_stage=commit`. Refresh and submit a new operation ID. Reusing the old ID replays the stored failure. Action versions also participate in the Notion analysis cache key.
+
 
 - Send a fresh UUID as `operation_id` for each new mutation. Retrying a committed command with the same operation ID, route, and payload returns the original response. Reusing the key with a different route or payload returns HTTP 409. After a failed command, use a new UUID when revising its inputs.
 - Read the current action version before changing its status. A stale write returns HTTP 409 and records an evidence-backed finding. If work changes after a handover preview, create and review a new preview.

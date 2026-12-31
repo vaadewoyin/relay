@@ -1,5 +1,7 @@
 # Public repository checklist
 
+> Historical build-week checklist. The repository is now public. See the current [README](../README.md) for setup and verification.
+
 Phase 7A reviewed the worktree, repository history, public stills, package build inputs, and submission kit. The owner controls repository visibility, release publication, and entry submission.
 
 - [x] Scan for configured provider tokens and workspace identifiers, normalized Notion IDs, recognizable secret patterns, private Notion links, and developer paths. No matches in the inspected history, proposed files, or WebView build inputs. The scan is targeted. It cannot establish the absence of every possible secret.

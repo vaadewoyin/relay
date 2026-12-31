@@ -1,5 +1,7 @@
 # Heads Up submission checklist
 
+> Historical build-week checklist. The repository is now public. See the current [README](README.md) for setup and verification.
+
 Heads Up: Even Realities Hackathon by TVM Ventures & Daos Hub. Enter **Track 04 — AI Assistants & Work**. The participant confirmed the rules below from the official portal. The earlier automated query returned HTTP 405. Recheck the signed-in form for upload and link fields before submission. [Official submission portal](https://dorahacks.io/hackathon/even-realities/detail)
 
 **Deadline:** November 29, 2026 at **20:59 WAT / 19:59 UTC / 23:59 Dubai time**. Finalist pitches are December 1 in the evening Dubai time, online in Discord. Selection and the exact time slot remain to be confirmed.

@@ -13,7 +13,6 @@ secrets.json
 secrets/
 .aws/
 .agents/
-.codex/
 
 # Dependencies and Python environments
 node_modules/
