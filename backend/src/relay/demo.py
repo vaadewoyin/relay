@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from relay.api import database_path
@@ -131,6 +131,8 @@ def prepare_intelligence(store: SQLiteStore) -> dict[str, str]:
 
 
 def run(base: str) -> dict[str, object]:
+    opener = build_opener(ProxyHandler({}))
+
     def request(
         method: str,
         path: str,
@@ -145,7 +147,7 @@ def run(base: str) -> dict[str, object]:
             method=method,
         )
         try:
-            with urlopen(req, timeout=10) as response:
+            with opener.open(req, timeout=10) as response:
                 code, data = response.status, json.load(response)
         except HTTPError as exc:
             with exc:
@@ -213,7 +215,7 @@ def run(base: str) -> dict[str, object]:
     report_ids = {item["report"]["id"] for item in created}
     findings = [
         item
-        for item in request("GET", "/findings")
+        for item in request("GET", f"/findings?shift_id={DAY.id}")
         if any(ref["report_id"] in report_ids for ref in item["evidence"])
     ]
     kinds = {item["type"] for item in findings}
@@ -264,8 +266,11 @@ def run(base: str) -> dict[str, object]:
         receipt == request("POST", acceptance_url, acceptance, 201),
         "Receipt retry differed.",
     )
+    stored = request("GET", f"/handover-receipts/{receipt['id']}")
+    # Publication state can change independently of the immutable receipt.
+    stored.pop("notion_sync", None)
     verify(
-        receipt == request("GET", f"/handover-receipts/{receipt['id']}"),
+        receipt == stored,
         "Receipt was not stored.",
     )
     repeat = request(

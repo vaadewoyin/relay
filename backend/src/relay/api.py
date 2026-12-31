@@ -117,6 +117,7 @@ def create_app(
     *,
     clock: Callable[[], datetime] | None = None,
     model_provider: ModelProvider | None = None,
+    offline: bool = False,
 ) -> FastAPI:
     store = SQLiteStore(db_path or database_path())
 
@@ -125,7 +126,11 @@ def create_app(
         store.initialize()
         app.state.service = RelayService(store, clock) if clock else RelayService(store)
         try:
-            provider = model_provider or GeminiProvider.from_environment()
+            provider = (
+                GeminiProvider(None)
+                if offline
+                else model_provider or GeminiProvider.from_environment()
+            )
             budget = AnalysisBudget.from_environment()
         except ValueError:
             log_event("ai_configuration_invalid")
@@ -133,11 +138,12 @@ def create_app(
         app.state.intelligence = Intelligence(
             store,
             Analyzer(provider, budget),
-            allow_operational_data=os.getenv("RELAY_AI_ALLOW_OPERATIONAL_DATA") == "1",
+            allow_operational_data=not offline
+            and os.getenv("RELAY_AI_ALLOW_OPERATIONAL_DATA") == "1",
         )
         notion_client = None
         app.state.notion = None
-        if token := os.getenv("NOTION_TOKEN"):
+        if not offline and (token := os.getenv("NOTION_TOKEN")):
             try:
                 sources = Sources.from_environment()
             except (KeyError, ValueError):
@@ -450,7 +456,7 @@ def main() -> None:
         level=os.environ.get("RELAY_LOG_LEVEL", "INFO"), format="%(message)s"
     )
     uvicorn.run(
-        create_app(),
+        create_app(offline=os.getenv("RELAY_OFFLINE") == "1"),
         host="127.0.0.1",
         port=int(os.environ.get("RELAY_PORT", "8000")),
         access_log=False,

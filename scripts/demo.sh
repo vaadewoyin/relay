@@ -6,6 +6,10 @@ case "$mode" in
   offline|live) ;;
   *) printf 'Usage: bash scripts/demo.sh [offline|live]\n' >&2; exit 2 ;;
 esac
+if [[ $mode == offline ]]; then
+  export RELAY_OFFLINE=1
+  export UV_NO_ENV_FILE=1
+fi
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo/backend"
